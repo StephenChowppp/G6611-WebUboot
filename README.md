@@ -37,6 +37,15 @@ ZTE G6611（ZX279132，VID=147）专用 **Syzygy U-Boot M6.19-OPEN / SOBS v1.0**
 | `docs/VERIFICATION.md` | 实机串口、Web API、按键冷启动和无按键原厂启动验证记录 |
 | `LICENSE` | 上游 Syzygy 的 `MITNC-1.0` 许可证（含禁止条款与署名要求） |
 
+### 完整源码下载
+
+完整可编译的 U-Boot 适配源码包（42 MB，已包含 U-Boot v2025.01 + Syzygy M6.19-OPEN overlay + G6611 适配）作为 [Release v1.0.0](https://github.com/StephenChowppp/G6611-WebUboot/releases/tag/v1.0.0) 的附件提供：
+
+- 附件名：`g6611-syzygy-m619-src.tar.gz`
+- SHA-256：`02dbf99adcfb1b951113e402d63c7744264f465780a33bcc69d595f1381340c0`
+- 解压：`tar -xzf g6611-syzygy-m619-src.tar.gz`（得到 `syzygy-g6611-src/`）
+- 编译：进入解压目录后按 `docs/BUILD.md` 的配置步骤即可直接 `make`；`patches/g6611-syzygy-m619.patch` 是相对上游的纯补丁，便于审查改动。
+
 ## 预编译文件校验
 
 ```text
