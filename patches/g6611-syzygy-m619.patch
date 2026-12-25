@@ -8965,11 +8965,11 @@ diff -ruN a/board/zte/zx279132_g6611/Kconfig b/board/zte/zx279132_g6611/Kconfig
 +endif
 diff -ruN a/board/zte/zx279132_g6611/lowlevel_init.S b/board/zte/zx279132_g6611/lowlevel_init.S
 --- a/board/zte/zx279132_g6611/lowlevel_init.S	1970-01-01 07:30:00.000000000 +0730
-+++ b/board/zte/zx279132_g6611/lowlevel_init.S	2026-12-24 08:30:02.346801000 +0800
-@@ -0,0 +1,189 @@
++++ b/board/zte/zx279132_g6611/lowlevel_init.S	2026-12-25 18:05:00.000000000 +0800
+@@ -0,0 +1,191 @@
 +/* SPDX-License-Identifier: GPL-2.0+ */
 +/*
-+ * Safe EL3 entry + WPS(GPIO20)/WLAN(GPIO1)/RESET(GPIO26) fast-return gate for ZTE G6611 (ZX279132).
++ * Safe EL3 entry + WPS(GPIO20)/WLAN(GPIO1)/RESET(GPIO26) key gate for ZTE G6611 (ZX279132).
 + *
 + * Calling convention from stock U-Boot `go 81000000 [arg]`:
 + *   start.S branches here via `b save_boot_params` (NOT `bl`), so on entry:
@@ -8980,9 +8980,9 @@ diff -ruN a/board/zte/zx279132_g6611/lowlevel_init.S b/board/zte/zx279132_g6611/
 + *
 + * Modes:
 + *   - `go 81000000`       (argc < 2)       : mode=0 (interactive U-Boot shell)
-+ *   - `go 81000000 wps`   (argv[1][0]=='w'): check WPS button (GPIO 20, bank1 bit4, active-low):
-+ *       * released (bit4 == 1) -> `mov x0, #0; ret` in <5us, zero side effects!
-+ *       * PRESSED  (bit4 == 0) -> light WPS green LED (GPIO 38), mode=1 (auto-start `httpd`)
++ *   - `go 81000000 wps`   (argv[1][0]=='w'): check WLAN/WPS/RESET buttons (active-low):
++ *       * all released  -> mode=3 (auto-directboot: `g7615boot auto`, boots ZWRT from flash)
++ *       * any PRESSED   -> mode=1 (auto-start `httpd` Web Recovery)
 + *   - `go 81000000 httpd` (argv[1][0]=='h'): mode=2 (auto-start `httpd 90` for automated tests)
 + */
 +
@@ -9053,7 +9053,7 @@ diff -ruN a/board/zte/zx279132_g6611/lowlevel_init.S b/board/zte/zx279132_g6611/
 +	ldrh	w5, [x4]
 +	and	w5, w5, w8
 +	cmp	w5, w8
-+	b.eq	.Lwps_fast_ret			/* all keys released -> normal auto-directboot */
++	b.eq	.Lno_key_autoboot			/* all keys released -> normal auto-directboot */
 +
 +.Lkey_debounce_start:
 +	/* 20ms EMI/bounce debounce (~500,000 ticks @ 25 MHz cntpct_el0) before committing */
@@ -9080,20 +9080,22 @@ diff -ruN a/board/zte/zx279132_g6611/lowlevel_init.S b/board/zte/zx279132_g6611/
 +	ldrh	w5, [x4]
 +	and	w5, w5, w8
 +	cmp	w5, w8
-+	b.eq	.Lwps_fast_ret			/* bounced high -> glitch -> auto-directboot */
++	b.eq	.Lno_key_autoboot			/* bounced high -> glitch -> auto-directboot */
 +
 +.Lkey_confirmed:
 +	/* G6611 panel LED wiring is not mapped; do not touch an unknown GPIO here. */
 +	mov	w10, #1				/* mode=1 (key recovery -> auto-start httpd) */
 +	b	.Lcontinue_boot
 +
-+.Lwps_fast_ret:
-+	/* G6611: no key held at power-up -> return x0=0 to stock U-Boot `go 81000000 wps`.
-+	 * The patched stock bootzpon call is `run o;bootzpon`: after `run o` returns,
-+	 * stock `bootzpon` runs and boots the original G6611 firmware normally.
-+	 * Holding WLAN/WPS/RESET skips this fast-return and enters Syzygy Web Recovery. */
-+	mov	x0, #0
-+	ret
++.Lno_key_autoboot:
++	/* G6611: no key held at cold boot -> stay in Syzygy U-Boot and let
++	 * `g7615boot auto` load the installed ZWRT FIT/UBI kernel from flash.
++	 * This is what makes the flashed ZWRT firmware survive a full power-off
++	 * (the old fast-return handed control back to stock `bootzpon`, which
++	 * cannot boot a plain ZWRT FIT).  Holding WLAN/WPS/RESET still enters
++	 * Syzygy Web Recovery (mode=1 -> httpd). */
++	mov	w10, #3				/* mode=3 (auto-directboot -> g7615boot auto) */
++	b	.Lcontinue_boot
 +
 +.Lcontinue_boot:
 +	msr	daifset, #0xf

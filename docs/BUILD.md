@@ -6,7 +6,7 @@
 
 - U-Boot `v2025.01`（commit `6d41f0a3`）
 - [ASDguy9527/Syzygy](https://github.com/ASDguy9527/Syzygy) `uboot` 分支（M6.19-OPEN / SOBS v1.0）的 `uboot-overlay`
-- 叠加本项目补丁：`patches/g6611-syzygy-m619.patch`
+- 叠加本项目补丁：`patches/g6611-syzygy-m619.patch`（v1.0.1 已包含冷启动修复）
 
 该补丁只新增/修改 G6611 目标相关内容，不修改上游 G7615 V1 的原有文件内容：
 
@@ -16,6 +16,8 @@
 - `include/configs/zte_g6611.h`
 - `board/zte/zx279132_g6611/*`
 - `drivers/net/zte_zx279132_eth.c`
+
+也可以直接下载 [Release v1.0.1](https://github.com/StephenChowppp/G6611-WebUboot/releases/tag/v1.0.1) 的完整源码包 `g6611-syzygy-m619-src.tar.gz` 解压得到 `syzygy-g6611-src/`，跳过第 2 节。
 
 ## 2. 准备源码树
 
@@ -38,11 +40,11 @@ git apply /path/to/G6611-WebUboot/patches/g6611-syzygy-m619.patch
 
 ## 3. 编译
 
-工具链：`aarch64-none-elf-`（例如 xpack aarch64-none-elf GCC）。
+工具链：`aarch64-none-elf-` 或 `aarch64-linux-gnu-`（v1.0.1 已用 Ubuntu `gcc-aarch64-linux-gnu` 实测编译通过）。
 
 ```bash
-make O=build-g6611 ARCH=arm CROSS_COMPILE=aarch64-none-elf- zte_g6611_defconfig
-make O=build-g6611 ARCH=arm CROSS_COMPILE=aarch64-none-elf- -j"$(nproc)"
+make O=build-g6611 ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- zte_g6611_defconfig
+make O=build-g6611 ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
 ```
 
 产物：
@@ -51,12 +53,12 @@ make O=build-g6611 ARCH=arm CROSS_COMPILE=aarch64-none-elf- -j"$(nproc)"
 build-g6611/u-boot.bin
 ```
 
-> 若交叉工具链前缀不同，请同步替换 `CROSS_COMPILE`。主机需有正常的 `bison`、`flex`、`dtc`；缺少时先安装（Debian/Ubuntu：`sudo apt install bison flex device-tree-compiler`）。
+> 若交叉工具链前缀不同，请同步替换 `CROSS_COMPILE`。主机需有正常的 `bison`、`flex`、`device-tree-compiler`、`libssl-dev`、`swig`；缺少时先安装（Debian/Ubuntu：`sudo apt install bison flex device-tree-compiler libssl-dev swig`）。
 
 ## 4. 生成 256 KiB padded uImage
 
 ```bash
-mkimage -A arm64 -O u-boot -T standalone -C none \
+build-g6611/tools/mkimage -A arm64 -O u-boot -T standalone -C none \
   -a 0x81000000 -e 0x81000000 \
   -n "G6611-M6.19-OPEN" \
   -d build-g6611/u-boot.bin g6611-syzygy-m619-unpadded.uimg
@@ -75,32 +77,54 @@ PY
 校验：
 
 ```bash
-mkimage -l g6611-syzygy-m619-uimg.bin
+build-g6611/tools/mkimage -l g6611-syzygy-m619-uimg.bin
 sha256sum g6611-syzygy-m619-uimg.bin
 ```
 
-预编译产物应为 262,144 字节，SHA-256：
+v1.0.1 预编译产物为 262,144 字节，SHA-256：
 
 ```text
-a788bf8507e998df40a135aebc44d71045360df80d5e2630a3b869509f79ef46
+e77722453b1200522710f5a60bb1ffdcf953c6200b9e670b89bccec60def7e4a
 ```
+
+反汇编确认 `save_boot_params` 无按键路径为 `mov w10, #3`（`mode=3 auto-directboot`），按键路径为 `mov w10, #1`（`mode=1 httpd`）。
 
 ## 5. 编译安装器（可选）
 
 安装器源码：`installer/g6611-install-uboot.c`。
 
-它内嵌一个 `build/m612_embedded.h`（由 padded uImage 生成）头文件；如需重新编译，先根据上述 uImage 重新生成该头文件，再用静态 musl 交叉编译：
+它内嵌一个 `build/m612_embedded.h`（由 padded uImage 生成）头文件；重新编译时先用 Python 把 uImage 转成该头文件，再用静态 musl 交叉编译（v1.0.1 使用 `python3 -m ziglang` 0.17.1）：
 
 ```bash
-# 示例：使用 zig cc 生成静态 ARM64 ELF
-zig cc -target aarch64-linux-musl -Os -static \
-  -I build -o g6611-install-syzygy-uboot g6611-install-uboot.c
+python3 - "$PWD/g6611-syzygy-m619-uimg.bin" build/m612_embedded.h <<'PY'
+import sys, pathlib
+data = pathlib.Path(sys.argv[1]).read_bytes()
+lines = ["#ifndef __M612_EMBEDDED_H__", "#define __M612_EMBEDDED_H__",
+         "#include <stddef.h>", "#include <stdint.h>",
+         f"static const size_t g_m612_uimg_len = {len(data)}U;",
+         "static const uint8_t g_m612_uimg[] = {"]
+for i in range(0, len(data), 16):
+    lines.append("  " + ", ".join(f"0x{b:02x}" for b in data[i:i+16]) + ",")
+lines += ["};", "#endif", ""]
+pathlib.Path(sys.argv[2]).write_text("\n".join(lines))
+PY
+
+python3 -m ziglang cc -target aarch64-linux-musl -static -Os -Wall -Wextra -Werror \
+  -Ibuild -o g6611-install-syzygy-uboot installer/g6611-install-uboot.c
+python3 -m ziglang strip g6611-install-syzygy-uboot
+sha256sum g6611-install-syzygy-uboot
 ```
 
-> 预编译的 `bin/g6611-install-syzygy-uboot` 已内嵌本仓库的 uImage，可直接使用。
+v1.0.1 预编译安装器 339,720 字节，SHA-256：
+
+```text
+8c12e601bc00526201835aacf4051f74e220391e39aadf7b9a623b1586740d46
+```
+
+> 预编译的 `bin/g6611-install-syzygy-uboot` 已内嵌 v1.0.1 uImage，可直接使用。
 
 ## 6. 刷入与验证
 
+- 已有 Syzygy Recovery 时升级（推荐）：见 README「已有 Syzygy Recovery 升级 U-Boot（双槽）」。
 - 原厂 root shell 首次刷入：见 README「从原厂 root shell 首次刷入」。
-- 已有 Syzygy Recovery 时升级：见 README「Web 升级 U-Boot（双槽）」。
-- 刷写完成后的实机验证结果见 `docs/VERIFICATION.md`。
+- 刷写完成后的记录见 `docs/VERIFICATION.md`。
