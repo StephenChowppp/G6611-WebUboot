@@ -11,7 +11,7 @@ ZTE G6611（ZX279132，VID=147）专用 **Syzygy U-Boot M6.19-OPEN / SOBS v1.0**
 | 功能 | 状态 |
 |---|---|
 | 按住 WPS 上电进入 U-Boot Web Recovery | ✅ v1.0.0 实机验证通过（`boot_mode:"wps"` / `recovery_reason:"wps_wlan_key"`） |
-| Web Recovery 页面 `http://192.168.1.1` | ✅ v1.0.0 实机验证通过，DHCP 自动分配，4 个 LAN 口可用 |
+| Web Recovery 页面 `http://192.168.113.1` | ✅ v1.0.0 实机验证通过，DHCP 自动分配，4 个 LAN 口可用 |
 | Web 升级 U-Boot（Slot A/B 双槽） | ✅ v1.0.0 实机验证通过：`POST /uboot-update?slot=both` 返回 `slot_a_ok:true`、`slot_b_ok:true` |
 | 板级识别 / PSCI / 4×内部 GEPHY | ✅ v1.0.0 实机验证通过（`ZTE ZXHN G6611 (ZX279132)`，`psci_ready:true`） |
 | 无按键冷启动直接启动 ZWRT 固件 | 🔧 v1.0.1 修复：无按键分支由 fast-return 改为 `mode=3 auto-directboot`，与 G7615A 已验证逻辑一致；反汇编已确认指令路径，**待刷入本版 U-Boot 后断电重上电实测确认** |
@@ -62,8 +62,8 @@ e77722453b1200522710f5a60bb1ffdcf953c6200b9e670b89bccec60def7e4a  bin/g6611-syzy
 1. 拔掉 G6611 电源。
 2. 按住面板 **WPS** 按钮（或 WLAN/Wi-Fi、RESET 按钮）不松手。
 3. 插上电源，**保持按住约 30 秒**后再松手。
-4. 电脑接到任意 LAN 口（DHCP），浏览器访问 `http://192.168.1.1`。
-5. 可访问 `http://192.168.1.1/status` 核对状态：按键触发时显示 `boot_mode:"wps"`、`recovery_reason:"wps_wlan_key"`。
+4. 电脑接到任意 LAN 口（DHCP），浏览器访问 `http://192.168.113.1`。
+5. 可访问 `http://192.168.113.1/status` 核对状态：按键触发时显示 `boot_mode:"wps"`、`recovery_reason:"wps_wlan_key"`。
 
 ### 2. 升级 U-Boot 后正常启动（v1.0.1）
 
@@ -74,7 +74,7 @@ e77722453b1200522710f5a60bb1ffdcf953c6200b9e670b89bccec60def7e4a  bin/g6611-syzy
 在 Web Recovery 中，松开按键后点击重启或执行：
 
 ```bash
-curl -X POST http://192.168.1.1/reboot
+curl -X POST http://192.168.113.1/reboot
 ```
 
 会按正常无按键流程启动 ZWRT 固件（约 40 秒）。
@@ -85,7 +85,7 @@ curl -X POST http://192.168.1.1/reboot
 
 ```bash
 chmod +x /tmp/g6611-install-syzygy-uboot
-/tmp/g6611-install-syzygy-uboot --ip 192.168.1.1 --flash --reboot
+/tmp/g6611-install-syzygy-uboot --ip 192.168.113.1 --flash --reboot
 ```
 
 安装器会先备份 mtd1、校验 Stage-1/Stage-2/PSCI 匹配，再按 `Slot B → Slot A → Env → Stage-2 blk3 → Stage-2 blk4` 顺序写入并整片回读校验。仅适用于 G6611 原厂 Stage-2；不要用 G7615 安装器替代。
@@ -96,16 +96,18 @@ chmod +x /tmp/g6611-install-syzygy-uboot
 
 ```bash
 # 1) 上传到 Recovery 内存，记录返回的 sha256（v1.0.1 前缀应为 e7772245）
-curl -F "file=@bin/g6611-syzygy-m619-uimg.bin" http://192.168.1.1/upload
+curl -F "file=@bin/g6611-syzygy-m619-uimg.bin" http://192.168.113.1/upload
 
 # 2) 用 sha256 前 8 位确认并同时写入 Slot A/B
-curl -X POST "http://192.168.1.1/uboot-update?slot=both&confirm=e7772245&ip=192.168.1.1"
+curl -X POST "http://192.168.113.1/uboot-update?slot=both&confirm=e7772245&ip=192.168.113.1"
 
 # 3) 重启（之后不按键上电即自动启动 ZWRT 固件）
-curl -X POST http://192.168.1.1/reboot
+curl -X POST http://192.168.113.1/reboot
 ```
 
 也可以直接在 Web Recovery 页面选择本仓库的 `bin/g6611-syzygy-m619-uimg.bin` 上传并更新双槽。
+
+> **Recovery IP 说明**：本仓库 uImage 内嵌的默认 Recovery IP 是 `192.168.113.1`；如果你之前用安装器 `--ip 192.168.1.1` 刷过，当前 Recovery 可能是 `192.168.1.1`。把上面命令中的 `192.168.113.1` 换成你当前能打开的 IP 即可；`uboot-update` 的 `ip=` 参数会同时决定升级后新 U-Boot 的 Recovery IP，例如想保持 `192.168.1.1` 就写 `ip=192.168.1.1`，省略则保留 uImage 默认的 `192.168.113.1`。
 
 ## 分区布局说明
 

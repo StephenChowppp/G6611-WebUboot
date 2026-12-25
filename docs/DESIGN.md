@@ -32,7 +32,7 @@ G6611 面板按键均为低有效：
 入口在 `board/zte/zx279132_g6611/lowlevel_init.S`。启动时先读取按键原始电平并做 20 ms 去抖：
 
 - **所有按键都未按下（v1.0.1）**：进入 `.Lno_key_autoboot`，设置 `w10 = 3`（`mode=3 auto-directboot`）并继续 Syzygy 初始化。随后 `board_late_init` 将 `bootcmd` 设为 `g7615boot auto`，由 `g7615_autoboot_direct()` 从 Slot 对应 Flash 偏移（`zwrt-full` 默认 `0x01700000 + 40 MiB`）读取 FIT，按当前活动预设调用 `g7615_fixup_dtb_partitions()` 修正 DTB 分区，再 `bootm` 启动 ZWRT 内核。若 Flash 中没有可引导镜像，自动进入 Web Recovery。
-- **WPS / WLAN / RESET 任一按键按住**：进入 `.Lkey_confirmed`，`w10 = 1`，继续执行 Syzygy 初始化；`g7615_boot_mode_str()` 根据传参 `wps` 返回 `"wps"`，`g7615_set_recovery_reason("wps_wlan_key")`，并将 `bootcmd` 设为 `httpd`，启动 Web Recovery（`192.168.1.1`）。
+- **WPS / WLAN / RESET 任一按键按住**：进入 `.Lkey_confirmed`，`w10 = 1`，继续执行 Syzygy 初始化；`g7615_boot_mode_str()` 根据传参 `wps` 返回 `"wps"`，`g7615_set_recovery_reason("wps_wlan_key")`，并将 `bootcmd` 设为 `httpd`，启动 Web Recovery（`192.168.113.1`）。
 - 自动测试可用 `go 81000000 httpd`（`mode=2`）或 `go 81000000 b`（`mode=3`）。
 
 ### v1.0.0 冷启动失败根因与 v1.0.1 修复
@@ -93,7 +93,7 @@ mtd1 内部分区（3 MiB）：
 - 设备树：`arch/arm/dts/zx279132-g6611.dts`
 - 板级目录：`board/zte/zx279132_g6611/`
 - 加载地址：`TEXT_BASE = 0x81000000`
-- 默认管理地址：`192.168.1.1`
+- 默认管理地址：`192.168.113.1`
 
 相对 Syzygy G7615 V1 适配的主要差异：
 
@@ -111,7 +111,7 @@ mtd1 内部分区（3 MiB）：
 - 增加 G6611 原厂 Stage-1 SHA-256 白名单：
   `2eebdc9d922a962248bafbe3a275037a94189f29e5868851e2f72b5ca9794bf5`
 - 增加 G6611 PSCI 偏移 `0x614e0`
-- 默认管理 IP 设为 `192.168.1.1`
+- 安装器命令行默认把 Recovery IP 写为 `192.168.1.1`（可用 `--ip 192.168.113.1` 指定；uImage 内嵌默认值为 `192.168.113.1`）
 - 按 5 步顺序写入：Slot B → Slot A → Env → Stage-2 blk3 → Stage-2 blk4；每一步都做回读/CRC/SHA-256 校验
 - 写入前自动备份原 3 MiB mtd1
 - 硬性写保护 `0x000000..0x060000` 与 `0x140000..0x1c0000`
@@ -122,5 +122,5 @@ mtd1 内部分区（3 MiB）：
 - `GET /status`：JSON 状态（板型、布局、`boot_mode`、`recovery_reason`、`keys`、`psci_ready`、网口、Flash 信息等）
 - `GET /flash`：分区信息
 - `POST /upload`：multipart 字段 `file`，上传 U-Boot uImage 到 RAM `0x91000000`，返回 sha256
-- `POST /uboot-update?slot=both&confirm=<sha前8位>&ip=192.168.1.1`：写入 Slot A/B
+- `POST /uboot-update?slot=both&confirm=<sha前8位>&ip=192.168.113.1`：写入 Slot A/B
 - `POST /reboot`：重启（无按键时按活动分区预设自动启动 ZWRT 固件）

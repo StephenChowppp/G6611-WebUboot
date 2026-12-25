@@ -9,7 +9,7 @@
 
 ### 1. 按键冷启动进入 Web U-Boot（实测通过）
 
-操作：拔电 → 按住 WPS → 插电保持按住约 30 秒 → 释放后访问 `http://192.168.1.1/status`。
+操作：拔电 → 按住 WPS → 插电保持按住约 30 秒 → 释放后访问 `http://192.168.113.1/status`。
 
 返回关键字段：
 
@@ -33,14 +33,14 @@
 }
 ```
 
-结论：实体 WPS 按键在冷上电时被正确识别，进入 `mode=wps`，Web Recovery 正常监听 `192.168.1.1`。
+结论：实体 WPS 按键在冷上电时被正确识别，进入 `mode=wps`，Web Recovery 正常监听 `192.168.113.1`。
 
 ### 2. Web 升级 U-Boot（双槽，实测通过）
 
 ```text
 POST /upload => ok:true, mode:"ram-only", kind:"UBOOT-UIMAGE", size:262144,
                 addr:"0x91000000", sha256:"a788bf8507e998df40a135aebc44d71045360df80d5e2630a3b869509f79ef46"
-POST /uboot-update?slot=both&confirm=a788bf85&ip=192.168.1.1
+POST /uboot-update?slot=both&confirm=a788bf85&ip=192.168.113.1
      => ok:true, slot:"both", slot_b_ok:true, slot_a_ok:true, ms:208
 ```
 
@@ -91,7 +91,7 @@ FLASH_ALL_VERIFIED_OK! Full 3 MiB /dev/mtd1 matches 100%!
 1. 进入 Web Recovery 上传 v1.0.1 uImage，确认返回 sha256 前 8 位为 `e7772245`，写入双槽成功；
 2. 拔电，不按任何按键重新上电，串口应出现 `[M6]` 以及 `g7615boot: M6.19-OPEN ...` 日志，并启动 ZWRT 固件；
 3. 在 ZWRT 中修改配置保存，执行关机（完全断电）再上电，确认仍能自动进入 ZWRT；
-4. 拔电按住 WPS/WLAN/RESET 约 30 秒上电，确认仍能进入 Web Recovery `192.168.1.1`。
+4. 拔电按住 WPS/WLAN/RESET 约 30 秒上电，确认仍能进入 Web Recovery `192.168.113.1`。
 
 ## 已知注意事项
 
